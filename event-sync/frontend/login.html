@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login | EventSync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body {
+            margin: 0;
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Glassmorphism Auth Card */
+        .auth-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 2.5rem;
+            width: 100%;
+            max-width: 400px;
+            border-radius: 20px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .auth-card h2 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: var(--text-bold);
+            margin-bottom: 0.5rem;
+        }
+
+        .auth-card p {
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            font-size: 0.9rem;
+        }
+
+        .auth-footer {
+            margin-top: 1.5rem;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        .auth-footer a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Loading Spinner */
+        .spinner {
+            display: none;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .btn-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
+</head>
+
+<body>
+
+<script>
+    const token = localStorage.getItem("token");
+    const role = localStorage.getItem("role");
+
+    if (token && role) {
+        if (role === "admin") {
+            window.location.href = "admin.html";
+        } else {
+            window.location.href = "user.html";
+        }
+    }
+</script>
+
+<div class="auth-card">
+    <h2>Welcome Back</h2>
+    <p>Please enter your details to sign in.</p>
+
+    <div style="text-align: left;">
+        <label style="font-size: 0.85rem; font-weight: 600; color: var(--text-main);">Email Address</label>
+        <input id="email" type="email" placeholder="name@company.com" required>
+
+        <label style="font-size: 0.85rem; font-weight: 600; color: var(--text-main);">Password</label>
+        <input id="password" type="password" placeholder="••••••••" required>
+    </div>
+
+    <button id="loginBtn" class="btn-primary" onclick="login()">
+        <div id="spinner" class="spinner"></div>
+        <span id="btnText">Sign In</span>
+    </button>
+
+    <div class="auth-footer">
+        Don't have an account? <a href="register.html">Create one for free</a>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+function showToast(msg, type = "success") {
+    const t = document.getElementById("toast");
+    t.innerText = msg;
+    t.style.background = type === "error" ? "var(--danger)" : "var(--text-bold)";
+    t.className = "show-toast";
+    setTimeout(() => { t.className = ""; }, 3000);
+}
+
+function login() {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+    const btn = document.getElementById("loginBtn");
+    const spinner = document.getElementById("spinner");
+    const btnText = document.getElementById("btnText");
+
+    if (!email || !password) {
+        showToast("Please fill all fields", "error");
+        return;
+    }
+
+    // UI Feedback
+    btn.disabled = true;
+    spinner.style.display = "block";
+    btnText.innerText = "Authenticating...";
+
+    fetch("http://localhost:3000/login", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ email, password })
+    })
+    .then(res => {
+        if (!res.ok) throw new Error("Invalid email or password");
+        return res.json();
+    })
+    .then(data => {
+        if (!data.token) {
+            showToast("Invalid credentials", "error");
+            return;
+        }
+
+        // Store Session
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("role", data.role);
+
+        showToast("Login successful! Redirecting...");
+        
+        // Redirect based on role
+        setTimeout(() => {
+            if (data.role === "admin") {
+                window.location.href = "admin.html";
+            } else {
+                window.location.href = "user.html";
+            }
+        }, 1000);
+    })
+    .catch(err => {
+        console.error(err);
+        showToast(err.message, "error");
+        
+        // Reset Button
+        btn.disabled = false;
+        spinner.style.display = "none";
+        btnText.innerText = "Sign In";
+    });
+}
+</script>
+
+</body>
+</html>

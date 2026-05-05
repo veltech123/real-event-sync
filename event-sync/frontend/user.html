@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Schedule | EventSync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<script>
+    // PROTECT PAGE - Immediate redirect if no token
+    if (!localStorage.getItem("token")) {
+        window.location.href = "login.html";
+    }
+</script>
+
+<nav class="main-nav">
+    <div class="nav-container">
+        <a href="index.html" class="nav-logo">
+            <span>⚡</span> EventSync
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="user.html" class="active">My Schedule</a></li>
+            <li><a href="analytics.html">Insights</a></li>
+            <li id="adminLink" style="display: none;"><a href="admin.html">Admin Panel</a></li>
+        </ul>
+        <div class="nav-auth">
+            <span id="roleBadge" class="status-pill status-upcoming">User</span>
+            <button class="btn-outline" style="padding: 0.5rem 1rem;" onclick="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container" style="display: block; max-width: 900px;">
+    <header style="background: none; border: none; padding: 0; margin-bottom: 2rem; display: block; color: var(--text-bold);">
+        <h1 style="margin: 0;">My Schedule</h1>
+        <p style="color: var(--text-muted);">View and track all registered events in real-time.</p>
+    </header>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+            <div class="filters">
+                <button class="btn-outline active" onclick="updateFilter('all', event)">All</button>
+                <button class="btn-outline" onclick="updateFilter('upcoming', event)">Upcoming</button>
+                <button class="btn-outline" onclick="updateFilter('past', event)">Past</button>
+            </div>
+            
+            <input type="text" id="userSearchBar" placeholder="Search my events..." 
+                   style="width: 250px; margin: 0;" oninput="filterLocal()">
+        </div>
+
+        <div id="eventsList" class="events-list">
+            <p style="text-align: center; color: var(--text-muted); padding: 2rem;">Loading your schedule...</p>
+        </div>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    let allEvents = [];
+    let currentFilter = 'all';
+
+    // Initialize UI Logic
+    document.addEventListener("DOMContentLoaded", () => {
+        const role = localStorage.getItem("role");
+        if (role === 'admin') {
+            document.getElementById("adminLink").style.display = "block";
+            document.getElementById("roleBadge").innerText = "Admin Account";
+        }
+        load();
+    });
+
+    async function load() {
+        try {
+            const r = await fetch("http://localhost:3000/events");
+            allEvents = await r.json();
+            render();
+        } catch (err) {
+            showToast("Failed to fetch events", "error");
+        }
+    }
+
+    function render() {
+        const container = document.getElementById("eventsList");
+        const query = document.getElementById("userSearchBar").value.toLowerCase();
+        const now = new Date();
+
+        const filtered = allEvents.filter(e => {
+            const matchesSearch = e.title.toLowerCase().includes(query) || e.description.toLowerCase().includes(query);
+            const status = new Date(e.start_time) >= now ? 'upcoming' : 'past';
+            
+            if (!matchesSearch) return false;
+            if (currentFilter === 'all') return true;
+            return status === currentFilter;
+        });
+
+        container.innerHTML = filtered.length ? "" : `<p style="text-align:center; padding: 2rem; color: var(--text-muted);">No events found.</p>`;
+
+        filtered.forEach(e => {
+            const isPast = new Date(e.start_time) < now;
+            container.innerHTML += `
+                <div class="event-item card" style="margin-bottom: 1rem; border-left: 4px solid ${isPast ? 'var(--danger)' : 'var(--primary)'}">
+                    <div class="event-content">
+                        <span class="status-pill ${isPast ? 'status-past' : 'status-upcoming'}">
+                            ${isPast ? 'PAST' : 'UPCOMING'}
+                        </span>
+                        <h3 style="margin: 10px 0 5px 0;">${e.title}</h3>
+                        <p style="margin: 0 0 10px 0;">${e.description}</p>
+                        <div style="font-size: 0.85rem; color: var(--text-muted); font-weight: 500;">
+                            🕒 ${new Date(e.start_time).toLocaleString()} — ${new Date(e.end_time).toLocaleString()}
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    function updateFilter(type, event) {
+        currentFilter = type;
+        document.querySelectorAll(".filters button").forEach(btn => btn.classList.remove("active"));
+        event.target.classList.add("active");
+        render();
+    }
+
+    function filterLocal() { render(); }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+    }
+
+    function showToast(msg, type = "success") {
+        const t = document.getElementById("toast");
+        t.innerText = msg;
+        t.style.background = type === "error" ? "var(--danger)" : "var(--text-bold)";
+        t.className = "show-toast";
+        setTimeout(() => t.className = "", 3000);
+    }
+</script>
+
+</body>
+</html>

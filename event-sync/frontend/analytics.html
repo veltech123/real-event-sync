@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Platform Insights | EventSync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=sum" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .stats-container {
+            max-width: 1100px;
+            margin: 3rem auto;
+            padding: 0 1.5rem;
+        }
+
+        .stats-header {
+            margin-bottom: 2.5rem;
+            text-align: center;
+        }
+
+        .stats-header h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            color: var(--text-bold);
+            letter-spacing: -1px;
+        }
+
+        /* 📊 Dashboard Grid */
+        .grid-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1.5rem;
+            margin-bottom: 3rem;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            padding: 2rem;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow-md);
+            text-align: center;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .stat-val {
+            font-size: 3.5rem;
+            font-weight: 800;
+            margin: 0.5rem 0;
+            display: block;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+        }
+
+        /* 🎨 Custom Colors for Data */
+        .val-total { color: var(--primary); }
+        .val-upcoming { color: var(--success); }
+        .val-past { color: var(--danger); }
+
+        /* 🕒 Recent Activity Mini-List */
+        .activity-card {
+            margin-top: 2rem;
+        }
+
+        .activity-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 1rem 0;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .activity-item:last-child { border: none; }
+    </style>
+</head>
+<body>
+
+<nav class="main-nav">
+    <div class="nav-container">
+        <a href="index.html" class="nav-logo">
+            <span>⚡</span> EventSync
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Home</a></li>
+            <li><a href="user.html">My Schedule</a></li>
+            <li><a href="analytics.html" class="active">Insights</a></li>
+            <li id="adminNavItem" style="display: none;"><a href="admin.html">Admin Panel</a></li>
+        </ul>
+        <div class="nav-auth">
+            <span id="roleBadge" class="status-pill status-upcoming">Guest</span>
+            <button class="btn-outline" style="padding: 0.5rem 1rem;" onclick="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="stats-container">
+    <div class="stats-header">
+        <h1>Platform Insights</h1>
+        <p style="color: var(--text-muted);">Real-time metrics from your EventSync database.</p>
+    </div>
+
+    <div class="grid-stats">
+        <div class="stat-card">
+            <span class="stat-label">Total Events</span>
+            <span id="totalEvents" class="stat-val val-total">0</span>
+            <p style="font-size: 0.9rem; color: var(--text-muted);">Events synchronized</p>
+        </div>
+
+        <div class="stat-card">
+            <span class="stat-label">Upcoming</span>
+            <span id="upcomingEvents" class="stat-val val-upcoming">0</span>
+            <p style="font-size: 0.9rem; color: var(--text-muted);">Matches & meetings scheduled</p>
+        </div>
+
+        <div class="stat-card">
+            <span class="stat-label">Completed</span>
+            <span id="pastEvents" class="stat-val val-past">0</span>
+            <p style="font-size: 0.9rem; color: var(--text-muted);">Successfully archived</p>
+        </div>
+    </div>
+
+    <div class="card activity-card">
+        <h3>System Activity</h3>
+        <div id="activityLog">
+            <p style="text-align: center; color: var(--text-muted); padding: 1rem;">Analyzing event timestamps...</p>
+        </div>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        // Handle Role Visibility
+        const role = localStorage.getItem("role");
+        if (role === 'admin') {
+            document.getElementById("adminNavItem").style.display = "block";
+            document.getElementById("roleBadge").innerText = "Admin Access";
+        }
+
+        fetchData();
+    });
+
+    async function fetchData() {
+        try {
+            const res = await fetch("http://localhost:3000/events");
+            const data = await res.json();
+            processInsights(data);
+        } catch (err) {
+            console.error("Fetch error:", err);
+            showToast("Could not sync analytics data", "error");
+        }
+    }
+
+    function processInsights(events) {
+        const now = new Date();
+        const upcoming = events.filter(e => new Date(e.start_time) >= now);
+        const past = events.length - upcoming.length;
+
+        // Update Numbers
+        document.getElementById('totalEvents').innerText = events.length;
+        document.getElementById('upcomingEvents').innerText = upcoming.length;
+        document.getElementById('pastEvents').innerText = past;
+
+        // Update Activity Log (Last 3 events)
+        const log = document.getElementById("activityLog");
+        log.innerHTML = "";
+        
+        events.slice(0, 3).forEach(e => {
+            log.innerHTML += `
+                <div class="activity-item">
+                    <span><strong>${e.title}</strong> was synchronized</span>
+                    <small style="color: var(--text-muted)">${new Date(e.created_at).toLocaleDateString()}</small>
+                </div>
+            `;
+        });
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+    }
+
+    function showToast(msg, type = "success") {
+        const t = document.getElementById("toast");
+        t.innerText = msg;
+        t.style.background = type === "error" ? "var(--danger)" : "var(--text-bold)";
+        t.className = "show-toast";
+        setTimeout(() => t.className = "", 3000);
+    }
+</script>
+
+</body>
+</html>

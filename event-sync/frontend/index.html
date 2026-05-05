@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EventSync | Real-Time Synchronization</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="main-nav">
+    <div class="nav-container">
+        <a href="index.html" class="nav-logo">
+            <span>⚡</span> EventSync
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html" class="active">Home</a></li>
+            <li><a href="user.html">My Schedule</a></li>
+            <li><a href="analytics.html">Insights</a></li>
+            <li id="admin-nav-item" style="display: none;">
+                <a href="admin.html" style="color: var(--primary); font-weight: 700;">Admin Panel</a>
+            </li>
+        </ul>
+        <div class="nav-auth">
+            <span id="user-role-badge" class="status-pill status-upcoming">Guest</span>
+            <button class="btn-outline" style="padding: 0.5rem 1rem;" onclick="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    
+    <aside id="sidebar-container">
+        <div class="card">
+            <p style="text-align: center; color: var(--text-muted);">Verifying permissions...</p>
+        </div>
+    </aside>
+
+    <main>
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <h2>Live Event Feed</h2>
+                
+                <input type="text" id="searchBar" placeholder="Search events..." 
+                       style="width: 250px; margin: 0;" oninput="handleSearch(this.value)">
+            </div>
+
+            <div class="filters" style="margin-bottom: 2rem;">
+                <button class="btn-outline active" onclick="setFilter('all', event)">All Events</button>
+                <button class="btn-outline" onclick="setFilter('upcoming', event)">Upcoming</button>
+                <button class="btn-outline" onclick="setFilter('past', event)">Past</button>
+            </div>
+
+            <div id="events" class="events-list">
+                <p style="text-align: center; color: var(--text-muted); padding: 2rem;">
+                    Syncing with live server...
+                </p>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="toast"></div>
+
+<script src="http://localhost:3000/socket.io/socket.io.js"></script>
+<script src="script.js"></script>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+        const role = localStorage.getItem("role");
+        const token = localStorage.getItem("token");
+        const badge = document.getElementById("user-role-badge");
+        const adminItem = document.getElementById("admin-nav-item");
+        const sidebar = document.getElementById("sidebar-container");
+
+        // 1. Security check: Redirect if not logged in
+        if (!token) {
+            window.location.href = "login.html";
+            return;
+        }
+
+        // 2. Admin View: Inject Management Form
+        if (role === "admin") {
+            if (badge) badge.innerText = "Admin Account";
+            if (adminItem) adminItem.style.display = "block";
+
+            sidebar.innerHTML = `
+                <div class="card" style="position: sticky; top: 100px;">
+                    <h2>Manage Event</h2>
+                    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">Add or update events in real-time.</p>
+                    <div class="input-group">
+                        <label>Event Title</label>
+                        <input id="title" type="text" placeholder="e.g. IPL Final Match">
+                    </div>
+                    <div class="input-group">
+                        <label>Description</label>
+                        <textarea id="desc" rows="3" placeholder="Add event details..."></textarea>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <div><label>Start</label><input id="start" type="datetime-local"></div>
+                        <div><label>End</label><input id="end" type="datetime-local"></div>
+                    </div>
+                    <button id="submitBtn" class="btn-primary" style="margin-top: 1.5rem;" onclick="addEvent()">Add Event</button>
+                </div>
+            `;
+        } 
+        
+        // 3. User View: Inject Welcome Dashboard
+        else {
+            if (badge) badge.innerText = "Member";
+            sidebar.innerHTML = `
+                <div class="card" style="position: sticky; top: 100px;">
+                    <div style="text-align: center; padding: 1rem 0;">
+                        <span style="font-size: 3rem;">👋</span>
+                        <h2 style="margin-top: 1rem;">Welcome Back!</h2>
+                        <p style="color: var(--text-muted); margin-bottom: 1.5rem;">
+                            Stay updated with the latest events happening in real-time.
+                        </p>
+                    </div>
+                    <div style="border-top: 1px solid var(--border); padding-top: 1.5rem;">
+                        <h3 style="font-size: 1rem; margin-bottom: 1rem;">Quick Actions</h3>
+                        <button class="btn-primary" style="width: 100%; margin-bottom: 0.75rem;" onclick="window.location.href='user.html'">
+                            📅 View My Schedule
+                        </button>
+                        <button class="btn-outline" style="width: 100%;" onclick="window.location.href='analytics.html'">
+                            📊 Platform Insights
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+    });
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+    }
+</script>
+
+</body>
+</html>

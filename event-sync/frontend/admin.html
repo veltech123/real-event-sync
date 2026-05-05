@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | EventSync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<script>
+    // 🛡️ SECURITY GATEKEEPER
+    if (!localStorage.getItem("token") || localStorage.getItem("role") !== "admin") {
+        window.location.href = "login.html";
+    }
+</script>
+
+<nav class="main-nav">
+    <div class="nav-container">
+        <div class="nav-logo">
+            <span>⚡</span> EventSync <span>Admin</span>
+        </div>
+        <ul class="nav-links">
+            <li><a href="index.html">View Site</a></li>
+            <li><a href="analytics.html">Analytics</a></li>
+        </ul>
+        <div class="nav-auth">
+            <span id="adminDisplay" class="status-pill status-upcoming">Admin</span>
+            <button class="btn-outline" style="padding: 0.5rem 1rem;" onclick="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    <aside>
+        <div class="card" id="formAnchor">
+            <h2 id="formTitle">Create New Event</h2>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;">
+                Fill in the details to sync a new event to all users globally.
+            </p>
+
+            <div class="input-group">
+                <label>Event Title</label>
+                <input id="title" type="text" placeholder="e.g. IPL Final Match">
+            </div>
+
+            <div class="input-group">
+                <label>Description</label>
+                <textarea id="desc" rows="3" placeholder="Describe the event..."></textarea>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                <div class="input-group">
+                    <label>Start Time</label>
+                    <input id="start" type="datetime-local">
+                </div>
+                <div class="input-group">
+                    <label>End Time</label>
+                    <input id="end" type="datetime-local">
+                </div>
+            </div>
+
+            <div class="btn-group" style="margin-top: 1rem;">
+                <button id="mainBtn" class="btn-primary" onclick="handleEvent()">Publish Event</button>
+                <button id="cancelBtn" class="btn-outline" style="display:none;" onclick="clearForm()">Cancel Edit</button>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem;">
+                <h2>Live Events Feed</h2>
+                <input type="text" id="searchBar" placeholder="Search by title or desc..." 
+                       style="width: 250px; margin: 0;" oninput="filterEvents()">
+            </div>
+            
+            <div id="eventsContainer">
+                <p style="text-align:center; color: var(--text-muted); padding: 2rem;">
+                    Syncing with live database...
+                </p>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div id="toast"></div>
+
+<script src="http://localhost:3000/socket.io/socket.io.js"></script>
+
+<script>
+    const socket = io("http://localhost:3000");
+    const token = localStorage.getItem("token");
+    let allEvents = []; 
+    let editId = null;
+
+    // --- Initialization ---
+    document.getElementById('adminDisplay').innerText = `Admin: ${localStorage.getItem('email') || 'Authorized'}`;
+    load();
+
+    // --- API Logic ---
+    async function load() {
+        try {
+            const res = await fetch("http://localhost:3000/events");
+            allEvents = await res.json();
+            renderList(allEvents);
+        } catch (err) {
+            showToast("Connection to API failed", "error");
+        }
+    }
+
+    function renderList(data) {
+        const container = document.getElementById("eventsContainer");
+        container.innerHTML = data.length ? "" : `<p style="text-align:center; padding: 2rem; color: var(--text-muted);">No matching events found.</p>`;
+
+        const now = new Date();
+
+        data.forEach(e => {
+            const isPast = new Date(e.start_time) < now;
+            container.innerHTML += `
+                <div class="event-item" id="ev-${e.id}">
+                    <div class="event-content">
+                        <span class="status-pill ${isPast ? 'status-past' : 'status-upcoming'}">
+                            ${isPast ? 'PAST' : 'UPCOMING'}
+                        </span>
+                        <b style="display: block; margin-top: 10px; font-size: 1.1rem;">${e.title}</b>
+                        <p style="margin: 5px 0 10px 0;">${e.description}</p>
+                        <small style="color: var(--primary); font-weight: 700; background: var(--bg); padding: 4px 8px; border-radius: 6px;">
+                            🕒 ${formatDate(e.start_time)} — ${formatDate(e.end_time)}
+                        </small>
+                    </div>
+                    <div class="actions">
+                        <button class="btn-outline" style="padding: 0.5rem 1rem;" 
+                                onclick="startEdit(${e.id}, \`${e.title}\`, \`${e.description}\`, \`${e.start_time}\`, \`${e.end_time}\`)">
+                            Edit
+                        </button>
+                        <button class="btn-outline" style="padding: 0.5rem 1rem; color: var(--danger);" 
+                                onclick="del(${e.id})">
+                            Delete
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    async function handleEvent() {
+        const title = document.getElementById("title").value.trim();
+        const desc = document.getElementById("desc").value.trim();
+        const start = document.getElementById("start").value;
+        const end = document.getElementById("end").value;
+
+        if (!title || !desc || !start || !end) {
+            showToast("Missing required fields", "error");
+            return;
+        }
+
+        if (new Date(start) >= new Date(end)) {
+            showToast("Invalid Timeline: End must be after Start", "error");
+            return;
+        }
+
+        const payload = { title, description: desc, start_time: start, end_time: end };
+        const url = editId ? `http://localhost:3000/event/${editId}` : "http://localhost:3000/event";
+        const method = editId ? "PUT" : "POST";
+
+        try {
+            const res = await fetch(url, {
+                method: method,
+                headers: { "Content-Type": "application/json", "Authorization": token },
+                body: JSON.stringify(payload)
+            });
+
+            if (res.ok) {
+                showToast(editId ? "Event sync updated!" : "New event broadcasted!");
+                clearForm();
+                // We don't need to manually call load() because Socket.io will hear the update
+            }
+        } catch (err) {
+            showToast("Database communication error", "error");
+        }
+    }
+
+    // --- Search Logic ---
+    function filterEvents() {
+        const query = document.getElementById("searchBar").value.toLowerCase();
+        const filtered = allEvents.filter(e => 
+            e.title.toLowerCase().includes(query) || 
+            e.description.toLowerCase().includes(query)
+        );
+        renderList(filtered);
+    }
+
+    // --- UI Helpers ---
+    function startEdit(id, titleVal, descVal, startVal, endVal) {
+        editId = id;
+        document.getElementById("title").value = titleVal;
+        document.getElementById("desc").value = descVal;
+        
+        // Clean date format for <input type="datetime-local">
+        document.getElementById("start").value = startVal ? new Date(startVal).toISOString().slice(0, 16) : "";
+        document.getElementById("end").value = endVal ? new Date(endVal).toISOString().slice(0, 16) : "";
+
+        document.getElementById("formTitle").innerText = "Update Event";
+        document.getElementById("mainBtn").innerText = "Save Changes";
+        document.getElementById("cancelBtn").style.display = "inline-block";
+        
+        document.getElementById("formAnchor").scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function clearForm() {
+        editId = null;
+        document.getElementById("title").value = "";
+        document.getElementById("desc").value = "";
+        document.getElementById("start").value = "";
+        document.getElementById("end").value = "";
+        document.getElementById("formTitle").innerText = "Create New Event";
+        document.getElementById("mainBtn").innerText = "Publish Event";
+        document.getElementById("cancelBtn").style.display = "none";
+    }
+
+    function formatDate(dt) {
+        if (!dt) return "TBD";
+        return new Date(dt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+    }
+
+    function showToast(msg, type = "success") {
+        const t = document.getElementById("toast");
+        t.innerText = msg;
+        t.style.background = type === "error" ? "var(--danger)" : "var(--text-bold)";
+        t.className = "show-toast"; // Matches the upgraded style.css
+        setTimeout(() => t.className = "", 3000);
+    }
+
+    async function del(id) {
+        if (!confirm("Are you sure? This will remove the event for all users.")) return;
+        try {
+            const res = await fetch(`http://localhost:3000/event/${id}`, {
+                method: "DELETE",
+                headers: { "Authorization": token }
+            });
+            if (res.ok) showToast("Event purged successfully");
+        } catch (err) {
+            showToast("Delete failed", "error");
+        }
+    }
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = "login.html";
+    }
+
+    // --- ⚡ REAL-TIME SOCKET UPDATES ---
+    socket.on("new_event", () => load());
+    socket.on("delete_event", () => load());
+    socket.on("update_event", () => load());
+
+</script>
+
+</body>
+</html>

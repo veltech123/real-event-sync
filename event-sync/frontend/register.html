@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Join EventSync | Real-Time Registration</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #10b981;
+            --primary-hover: #059669;
+            --text-bold: #1e293b;
+            --text-main: #334155;
+            --text-muted: #64748b;
+            --danger: #ef4444;
+            --bg-gradient: linear-gradient(135deg, #10b981 0%, #06b6d4 100%);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-gradient);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* Removed fixed height and overflow:hidden to prevent the scrollbar bug */
+        .auth-card {
+            background: rgba(255, 255, 255, 0.98);
+            backdrop-filter: blur(16px);
+            padding: 2.5rem 2rem;
+            width: 100%;
+            max-width: 420px;
+            border-radius: 24px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .auth-card h2 {
+            font-size: 1.75rem;
+            font-weight: 800;
+            color: var(--text-bold);
+            letter-spacing: -0.5px;
+            margin-bottom: 8px;
+        }
+
+        .auth-card p {
+            color: var(--text-muted);
+            margin-bottom: 24px;
+            font-size: 0.95rem;
+        }
+
+        .form-body {
+            text-align: left;
+        }
+
+        .input-group {
+            margin-bottom: 16px;
+        }
+
+        .input-label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+            margin-bottom: 6px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            font-family: inherit;
+            font-size: 0.95rem;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: #f8fafc;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: var(--primary);
+            background: white;
+            box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.1);
+        }
+
+        /* Real-time Password Strength Indicator */
+        .password-strength {
+            height: 4px;
+            width: 100%;
+            background: #e2e8f0;
+            margin-top: 8px;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        
+        .strength-bar {
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s ease, background 0.3s ease;
+        }
+
+        .btn-register {
+            background: var(--primary);
+            color: white;
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            margin-top: 12px;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+        }
+
+        .btn-register:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+        }
+
+        .auth-footer {
+            margin-top: 24px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        .auth-footer a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        /* Toast Styling */
+        #toast {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            padding: 16px 24px;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            background: var(--text-bold);
+            box-shadow: 0 10px 15px rgba(0,0,0,0.1);
+            transform: translateX(200%);
+            transition: transform 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            z-index: 1000;
+        }
+
+        #toast.show { transform: translateX(0); }
+    </style>
+</head>
+
+<body>
+
+<div class="auth-card">
+    <h2>Join EventSync</h2>
+    <p>Sign up to sync events in real-time.</p>
+
+    <div class="form-body">
+        <div class="input-group">
+            <label class="input-label">Full Name</label>
+            <input id="name" type="text" placeholder="John Doe">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">Email Address</label>
+            <input id="email" type="email" placeholder="john@example.com">
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">Password</label>
+            <input id="password" type="password" placeholder="Min 6 characters" oninput="checkStrength(this.value)">
+            <div class="password-strength">
+                <div id="strengthBar" class="strength-bar"></div>
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label class="input-label">Account Type</label>
+            <select id="role">
+                <option value="user">Standard User</option>
+                <option value="admin">Administrator</option>
+            </select>
+        </div>
+    </div>
+
+    <button id="regBtn" class="btn-register" onclick="register()">
+        Create Account
+    </button>
+
+    <div class="auth-footer">
+        Already have an account? <a href="login.html">Sign In</a>
+    </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+    // Real-time Password Strength logic
+    function checkStrength(val) {
+        const bar = document.getElementById('strengthBar');
+        if (val.length === 0) bar.style.width = '0%';
+        else if (val.length < 6) {
+            bar.style.width = '30%';
+            bar.style.background = '#ef4444';
+        } else if (val.length < 10) {
+            bar.style.width = '60%';
+            bar.style.background = '#f59e0b';
+        } else {
+            bar.style.width = '100%';
+            bar.style.background = '#10b981';
+        }
+    }
+
+    function showToast(msg, isError = false) {
+        const t = document.getElementById("toast");
+        t.innerText = msg;
+        t.style.background = isError ? "#ef4444" : "#1e293b";
+        t.classList.add("show");
+        setTimeout(() => t.classList.remove("show"), 3000);
+    }
+
+    function register() {
+        const name = document.getElementById("name").value.trim();
+        const email = document.getElementById("email").value.trim();
+        const password = document.getElementById("password").value;
+        const role = document.getElementById("role").value;
+        const btn = document.getElementById("regBtn");
+
+        if (!name || !email || !password) {
+            showToast("Please fill all fields", true);
+            return;
+        }
+
+        btn.disabled = true;
+        btn.innerText = "Processing...";
+
+        fetch("http://localhost:3000/register", {
+            method: "POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ name, email, password, role })
+        })
+        .then(res => {
+            if (!res.ok) throw new Error();
+            return res.json();
+        })
+        .then(() => {
+            showToast("Success! Taking you to login...");
+            setTimeout(() => window.location.href = "login.html", 1500);
+        })
+        .catch(() => {
+            showToast("Registration failed. Email might exist.", true);
+            btn.disabled = false;
+            btn.innerText = "Create Account";
+        });
+    }
+</script>
+
+</body>
+</html>
